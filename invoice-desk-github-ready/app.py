@@ -51,6 +51,8 @@ if page=="Process invoice":
    for i,s in enumerate(stages):
     status.write("✓ "+s); progress.progress(int((i+1)/len(stages)*100))
    extracted, raw, source=extract_invoice(path)
+   with st.expander("DEBUG: Raw extracted PDF text"):
+    st.text(raw)
    extracted["file_hash"]=hashlib.sha256(open(path,"rb").read()).hexdigest()
    if not extracted.get("invoice_date"): extracted["invoice_date"]=None
    history=[]
