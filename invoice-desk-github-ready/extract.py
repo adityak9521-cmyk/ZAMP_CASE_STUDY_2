@@ -61,41 +61,23 @@ def is_readable_text(text):
 # --------------------------------------------------
 # AMOUNT PARSING
 # --------------------------------------------------
-
 def parse_amount(value):
     if value is None:
         return None
 
     value = str(value).strip()
 
-    negative = value.startswith("(") and value.endswith(")")
+    if not value:
+        return None
 
-    value = re.sub(
-        r"(?i)INR|Rs\.?|₹",
-        "",
-        value
-    )
-
-    value = value.replace(",", "")
-    value = value.replace(" ", "")
-    value = value.replace("(", "").replace(")", "")
+    value = re.sub(r"[₹,\s]", "", value)
 
     match = re.search(r"-?\d+(?:\.\d{1,2})?", value)
 
     if not match:
         return None
 
-    try:
-        amount = float(match.group())
-
-        if negative:
-            amount = -abs(amount)
-
-        return amount
-
-    except (ValueError, TypeError):
-        return None
-
+    return float(match.group())
 
 def amounts_in_text(text):
     pattern = (
