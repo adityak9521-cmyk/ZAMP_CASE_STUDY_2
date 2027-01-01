@@ -1,0 +1,8 @@
+streamlit>=1.40
+pandas>=2.2
+pdfplumber>=0.11
+pydantic>=2.8
+rapidfuzz>=3.9
+google-genai>=1.0
+reportlab>=4.2
+Pillow>=10.0
