@@ -1,3 +1,4 @@
+
 import streamlit as st
 import tempfile
 import os
@@ -10,9 +11,9 @@ from rules import decide, POS
 import db
 
 
-# --------------------------------------------------
-# PAGE CONFIGURATION
-# --------------------------------------------------
+# ==================================================
+# 1. PAGE CONFIGURATION
+# ==================================================
 
 st.set_page_config(
     page_title="Invoice Desk | Zamp",
@@ -43,29 +44,25 @@ st.markdown("""
     margin: 5px 0;
     background: #fbfcfe;
 }
-
-.small {
-    color: #697586;
-    font-size: 13px;
-}
 </style>
 """, unsafe_allow_html=True)
 
 
-st.markdown(
-    "# ▦ Invoice Desk <span style='font-size:14px;color:#64748b'>· AP control centre</span>",
-    unsafe_allow_html=True
-)
+# ==================================================
+# 2. APPLICATION HEADER
+# ==================================================
+
+st.title("▦ Invoice Desk")
 
 st.caption(
-    "Invoice-to-decision workflow · AI reads the document; "
-    "deterministic rules decide what happens next."
+    "AP control centre · Invoice-to-decision workflow · "
+    "AI reads the document; deterministic rules decide what happens next."
 )
 
 
-# --------------------------------------------------
-# SIDEBAR
-# --------------------------------------------------
+# ==================================================
+# 3. SIDEBAR NAVIGATION
+# ==================================================
 
 runs = db.all_runs()
 
@@ -75,7 +72,12 @@ with st.sidebar:
 
     page = st.radio(
         "Navigate",
-        ["Process invoice", "Dashboard", "Review queue", "Rulebook"]
+        [
+            "Process invoice",
+            "Dashboard",
+            "Review queue",
+            "Rulebook"
+        ]
     )
 
     st.divider()
@@ -84,12 +86,16 @@ with st.sidebar:
 
     st.write(
         "Gemini extraction: "
-        + ("Connected" if os.getenv("GEMINI_API_KEY") else "Not configured")
+        + (
+            "Connected"
+            if os.getenv("GEMINI_API_KEY")
+            else "Not configured"
+        )
     )
 
     st.caption(
-        "Without a Gemini key, readable PDFs use the deterministic "
-        "text-layer parser. Scanned PDFs require Gemini."
+        "Readable PDFs use the deterministic text-layer parser. "
+        "Scanned PDFs require Gemini."
     )
 
     if st.button("Reset demo data", type="secondary"):
@@ -102,11 +108,13 @@ with st.sidebar:
 
         st.rerun()
 
-    st.caption("Demo dataset only · fictitious vendor and bank data")
+    st.caption(
+        "Demo dataset only · Fictitious vendor and bank data"
+    )
 
 
 # ==================================================
-# PAGE 1: PROCESS INVOICE
+# 4. PROCESS INVOICE PAGE
 # ==================================================
 
 if page == "Process invoice":
@@ -118,18 +126,31 @@ if page == "Process invoice":
     )
 
     samples = {
-        "Happy path — Apex / PO-1001": "samples/01_happy.pdf",
-        "Disguised duplicate — APX/0101": "samples/02_duplicate_scan.pdf",
-        "Split PO A — BlueLine": "samples/03_split_a.pdf",
-        "Split PO B — BlueLine": "samples/04_split_b.pdf",
-        "Split PO C — overrun": "samples/05_split_c.pdf",
-        "Changed bank account": "samples/06_bank_change.pdf",
-        "Scanned invoice, no PO": "samples/07_scan_no_po.pdf"
+        "Happy path — Apex / PO-1001":
+            "samples/01_happy.pdf",
+
+        "Disguised duplicate — APX/0101":
+            "samples/02_duplicate_scan.pdf",
+
+        "Split PO A — BlueLine":
+            "samples/03_split_a.pdf",
+
+        "Split PO B — BlueLine":
+            "samples/04_split_b.pdf",
+
+        "Split PO C — overrun":
+            "samples/05_split_c.pdf",
+
+        "Changed bank account":
+            "samples/06_bank_change.pdf",
+
+        "Scanned invoice, no PO":
+            "samples/07_scan_no_po.pdf"
     }
 
-    c1, c2 = st.columns([1, 1])
+    col1, col2 = st.columns(2)
 
-    with c1:
+    with col1:
 
         sample = st.selectbox(
             "Choose a demo scenario",
@@ -141,7 +162,7 @@ if page == "Process invoice":
             type=["pdf"]
         )
 
-    with c2:
+    with col2:
 
         st.info("""
         **Decision hierarchy**
@@ -154,12 +175,15 @@ if page == "Process invoice":
     run = st.button(
         "Run invoice checks",
         type="primary",
-        disabled=(not uploaded and sample == "— Select a scenario —")
+        disabled=(
+            not uploaded
+            and sample == "— Select a scenario —"
+        )
     )
 
 
     # --------------------------------------------------
-    # PROCESSING
+    # 4A. INVOICE PROCESSING
     # --------------------------------------------------
 
     if run:
@@ -167,11 +191,12 @@ if page == "Process invoice":
         path = None
         filename = ""
 
-        # Clear previous result and debugging output
+        # Clear previous run's results
         st.session_state.pop("last_result", None)
-        st.session_state["last_raw_text"] = None
-        st.session_state["last_source"] = None
+        st.session_state.pop("last_raw_text", None)
+        st.session_state.pop("last_source", None)
 
+        # Save uploaded file temporarily
         if uploaded:
 
             filename = uploaded.name
@@ -195,7 +220,7 @@ if page == "Process invoice":
         progress = st.progress(0)
 
         status = st.status(
-            "Workflow running…",
+            "Workflow running...",
             expanded=True
         )
 
@@ -206,6 +231,7 @@ if page == "Process invoice":
             status.write("✓ 1 · Intake and file validation")
 
             if not os.path.exists(path):
+
                 raise FileNotFoundError(
                     f"Invoice file not found: {path}"
                 )
@@ -213,18 +239,22 @@ if page == "Process invoice":
             with open(path, "rb") as f:
                 file_bytes = f.read()
 
-            file_hash = hashlib.sha256(file_bytes).hexdigest()
+            file_hash = hashlib.sha256(
+                file_bytes
+            ).hexdigest()
 
             progress.progress(15)
 
 
             # STEP 2: EXTRACTION
 
-            status.write("⏳ 2 · Extracting invoice fields")
+            status.write(
+                "⏳ 2 · Extracting invoice information"
+            )
 
             extracted, raw, source = extract_invoice(path)
 
-            # Save raw PDF text for debugging and display
+            # Save raw PDF text for diagnostics
             st.session_state["last_raw_text"] = (
                 str(raw) if raw is not None else ""
             )
@@ -233,24 +263,32 @@ if page == "Process invoice":
                 str(source) if source is not None else "Unknown"
             )
 
-            status.write("✓ 2 · Invoice extraction completed")
+            status.write(
+                "✓ 2 · Invoice extraction completed"
+            )
 
             progress.progress(40)
 
 
-            # STEP 3: NORMALISE EXTRACTION OUTPUT
+            # STEP 3: PREPARE EXTRACTED DATA
 
             extracted["file_hash"] = file_hash
 
             if not extracted.get("invoice_date"):
                 extracted["invoice_date"] = None
 
-            status.write("✓ 3 · Extraction output prepared")
+            status.write(
+                "✓ 3 · Extraction output prepared"
+            )
 
             progress.progress(50)
 
 
-            # STEP 4: LOAD PREVIOUS APPROVED INVOICES
+            # STEP 4: LOAD APPROVED INVOICE HISTORY
+
+            status.write(
+                "⏳ 4 · Loading vendor and invoice history"
+            )
 
             history = []
             approved = {}
@@ -264,12 +302,19 @@ if page == "Process invoice":
                     )
 
                     history.append({
+
                         "vendor": prior_run["vendor"],
+
                         "invoice_no": prior_run["invoice_no"],
+
                         "total": prior_run["total"],
+
                         "date": prior_data.get("invoice_date"),
+
                         "hash": prior_data.get("file_hash"),
+
                         "po": prior_run.get("po")
+
                     })
 
                     if prior_run.get("po"):
@@ -279,14 +324,13 @@ if page == "Process invoice":
                             + (prior_data.get("subtotal") or 0)
                         )
 
-            progress.progress(60)
+            progress.progress(65)
 
 
-            # STEP 5: APPLY DETERMINISTIC RULES
+            # STEP 5: APPLY BUSINESS RULES
 
             status.write(
-                "⏳ 4–7 · Applying vendor, bank, duplicate, "
-                "PO, currency and balance controls"
+                "⏳ 5 · Applying deterministic validation rules"
             )
 
             decision, findings, vendor, po = decide(
@@ -300,16 +344,37 @@ if page == "Process invoice":
 
             # STEP 6: SAVE AUDIT RECORD
 
+            status.write(
+                "⏳ 6 · Saving invoice decision and audit trail"
+            )
+
             row = {
+
                 "filename": filename,
+
                 "decision": decision,
-                "vendor": vendor or extracted.get("vendor_name"),
+
+                "vendor": (
+                    vendor
+                    or extracted.get("vendor_name")
+                ),
+
                 "invoice_no": extracted.get("invoice_number"),
+
                 "total": extracted.get("total"),
-                "po": po["po"] if po else extracted.get("po_number"),
+
+                "po": (
+                    po["po"]
+                    if po
+                    else extracted.get("po_number")
+                ),
+
                 "extracted": extracted,
+
                 "findings": findings,
+
                 "source": source
+
             }
 
             db.save(row)
@@ -323,6 +388,7 @@ if page == "Process invoice":
                 state="complete"
             )
 
+
         except Exception as e:
 
             status.update(
@@ -335,14 +401,21 @@ if page == "Process invoice":
                 "No invoice was approved."
             )
 
+
         finally:
 
-            if uploaded and path and os.path.exists(path):
+            # Delete temporary uploaded PDF
+            if (
+                uploaded
+                and path
+                and os.path.exists(path)
+            ):
+
                 os.unlink(path)
 
 
     # --------------------------------------------------
-    # RAW PDF TEXT DEBUG OUTPUT
+    # 4B. EXTRACTION DIAGNOSTICS
     # --------------------------------------------------
 
     if st.session_state.get("last_raw_text") is not None:
@@ -357,17 +430,20 @@ if page == "Process invoice":
         )
 
         with st.expander(
-            "DEBUG: View raw text extracted from the PDF",
-            expanded=True
+            "DEBUG: View raw text extracted from PDF",
+            expanded=False
         ):
 
-            raw_text = st.session_state.get("last_raw_text", "")
+            raw_text = st.session_state.get(
+                "last_raw_text",
+                ""
+            )
 
             if raw_text.strip():
 
                 st.caption(
-                    "This is the actual text read from the PDF's text layer. "
-                    "Copy it and share it to diagnose the amount extraction."
+                    "This is the text extracted from the PDF. "
+                    "It can be used to troubleshoot missing fields."
                 )
 
                 st.code(raw_text)
@@ -375,14 +451,13 @@ if page == "Process invoice":
             else:
 
                 st.warning(
-                    "No readable text layer was found in this PDF. "
-                    "The PDF may be scanned, in which case Gemini vision "
-                    "is responsible for extracting its contents."
+                    "No readable text layer was found. "
+                    "This PDF may be scanned."
                 )
 
 
     # --------------------------------------------------
-    # FINAL DECISION
+    # 4C. FINAL DECISION DISPLAY
     # --------------------------------------------------
 
     if "last_result" in st.session_state:
@@ -393,78 +468,82 @@ if page == "Process invoice":
 
         st.markdown("### Decision")
 
-        color = {
-            "APPROVE": "#16834a",
-            "REVIEW": "#b7791f",
-            "HOLD": "#2563eb",
-            "REJECT": "#c0392b"
-        }.get(r["decision"], "#64748b")
+        decision = r["decision"]
 
-        st.markdown(
-            f"""
-            <div style="
-                padding:16px;
-                border-radius:12px;
-                background:{color}12;
-                border:1px solid {color}55;
-            ">
-                <span style="
-                    font-size:12px;
-                    color:{color};
-                    font-weight:700;
-                ">FINAL OUTCOME</span>
+        # Native Streamlit decision indicators
+        if decision == "APPROVE":
 
-                <h2 style="
-                    margin:3px 0;
-                    color:{color};
-                ">{r['decision']}</h2>
-            </div>
-            """,
-            unsafe_allow_html=True
+            st.success(
+                "FINAL OUTCOME: APPROVE",
+                icon="✅"
+            )
+
+        elif decision == "REVIEW":
+
+            st.warning(
+                "FINAL OUTCOME: REVIEW",
+                icon="⚠️"
+            )
+
+        elif decision == "HOLD":
+
+            st.info(
+                "FINAL OUTCOME: HOLD",
+                icon="ℹ️"
+            )
+
+        elif decision == "REJECT":
+
+            st.error(
+                "FINAL OUTCOME: REJECT",
+                icon="🚫"
+            )
+
+        st.caption(
+            f"{r['filename']} · Extraction method: {r['source']}"
         )
 
-        st.write(
-            "**Invoice:**",
-            r["filename"],
-            "| **Extraction:**",
-            r["source"]
-        )
 
-        a, b = st.columns([1, 1])
+        # Extracted fields and findings
+        col1, col2 = st.columns(2)
 
-        with a:
+        with col1:
 
             st.markdown("**Extracted fields**")
 
             st.json({
-                k: v
-                for k, v in r["extracted"].items()
-                if k != "file_hash"
+                key: value
+                for key, value in r["extracted"].items()
+                if key != "file_hash"
             })
 
-        with b:
+
+        with col2:
 
             st.markdown("**Rule findings**")
 
-            for f in r["findings"]:
+            for finding in r["findings"]:
 
                 with st.container(border=True):
 
                     st.markdown(
-                        f"**{f['rule']} · {f['status']}**"
+                        f"**{finding['rule']} · "
+                        f"{finding['status']}**"
                     )
 
-                    st.write(f["message"])
+                    st.write(
+                        finding["message"]
+                    )
 
 
-        # VENDOR FOLLOW-UP DRAFT
-
-        if r["decision"] == "HOLD":
+        # Vendor follow-up draft for HOLD
+        if decision == "HOLD":
 
             st.markdown("**Vendor follow-up draft**")
 
             st.text_area(
                 "Email draft",
+
                 f"""Subject: Information required for invoice {r.get('invoice_no') or '[invoice number]'}
 
 Hello {r.get('vendor') or 'Vendor'},
@@ -473,12 +552,13 @@ We are unable to complete processing because required invoice information is mis
 
 Regards,
 Accounts Payable""",
+
                 height=150
             )
 
 
 # ==================================================
-# PAGE 2: DASHBOARD
+# 5. DASHBOARD PAGE
 # ==================================================
 
 elif page == "Dashboard":
@@ -495,31 +575,49 @@ elif page == "Dashboard":
 
     else:
 
-        cols = st.columns(4)
+        # KEY METRICS
 
-        metrics = [
+        col1, col2, col3, col4 = st.columns(4)
+
+        col1.metric(
             "Invoices processed",
+            len(df)
+        )
+
+        col2.metric(
             "Approved",
+            (df["decision"] == "APPROVE").sum()
+        )
+
+        col3.metric(
             "Needs attention",
-            "Approved value"
-        ]
+            df["decision"].isin(
+                ["REVIEW", "HOLD"]
+            ).sum()
+        )
 
-        values = [
-            len(df),
-            (df.decision == "APPROVE").sum(),
-            df.decision.isin(["REVIEW", "HOLD"]).sum(),
-            f"₹{df[df.decision == 'APPROVE'].total.fillna(0).sum():,.0f}"
-        ]
+        approved_value = (
+            df[df["decision"] == "APPROVE"]["total"]
+            .fillna(0)
+            .sum()
+        )
 
-        for col, label, val in zip(cols, metrics, values):
+        col4.metric(
+            "Approved value",
+            f"₹{approved_value:,.0f}"
+        )
 
-            col.metric(label, val)
 
+        # DECISION MIX
 
         st.markdown("### Decision mix")
 
-        st.bar_chart(df.decision.value_counts())
+        st.bar_chart(
+            df["decision"].value_counts()
+        )
 
+
+        # RUN HISTORY
 
         st.markdown("### Run history")
 
@@ -537,6 +635,7 @@ elif page == "Dashboard":
                     "reviewed"
                 ]
             ],
+
             use_container_width=True,
             hide_index=True
         )
@@ -550,26 +649,41 @@ elif page == "Dashboard":
 
     for r in runs:
 
-        if r["decision"] == "APPROVE" and r["po"]:
+        if (
+            r["decision"] == "APPROVE"
+            and r["po"]
+        ):
+
+            prior_data = json.loads(
+                r["extracted"]
+            )
 
             approved[r["po"]] = (
                 approved.get(r["po"], 0)
-                + (
-                    json.loads(r["extracted"]).get("subtotal")
-                    or 0
-                )
+                + (prior_data.get("subtotal") or 0)
             )
 
 
     po_df = pd.DataFrame([
+
         {
             "PO": p["po"],
+
             "Vendor": p["vendor"],
+
             "Original": p["amount"],
+
             "Approved": approved.get(p["po"], 0),
-            "Remaining": p["amount"] - approved.get(p["po"], 0)
+
+            "Remaining": (
+                p["amount"]
+                - approved.get(p["po"], 0)
+            )
+
         }
+
         for p in POS
+
     ])
 
     st.dataframe(
@@ -580,7 +694,7 @@ elif page == "Dashboard":
 
 
 # ==================================================
-# PAGE 3: REVIEW QUEUE
+# 6. REVIEW QUEUE PAGE
 # ==================================================
 
 elif page == "Review queue":
@@ -588,13 +702,19 @@ elif page == "Review queue":
     st.markdown("## Human review queue")
 
     pending = [
+
         r for r in runs
+
         if r["decision"] in ["REVIEW", "HOLD"]
+
     ]
 
     if not pending:
 
-        st.success("No invoices waiting for review.")
+        st.success(
+            "No invoices waiting for review."
+        )
+
 
     for r in pending:
 
@@ -611,21 +731,28 @@ elif page == "Review queue":
                 r["total"]
             )
 
-            for f in json.loads(r["findings"]):
+            findings = json.loads(
+                r["findings"]
+            )
+
+            for finding in findings:
 
                 st.write(
-                    f"**{f['rule']} — {f['status']}** · "
-                    f"{f['message']}"
+                    f"**{finding['rule']} — "
+                    f"{finding['status']}** · "
+                    f"{finding['message']}"
                 )
 
 
             action = st.selectbox(
                 "Reviewer action",
+
                 [
                     "Approve",
                     "Reject",
                     "Request vendor correction"
                 ],
+
                 key=f"a{r['id']}"
             )
 
@@ -654,7 +781,7 @@ elif page == "Review queue":
 
 
 # ==================================================
-# PAGE 4: RULEBOOK
+# 7. RULEBOOK PAGE
 # ==================================================
 
 elif page == "Rulebook":
@@ -662,64 +789,81 @@ elif page == "Rulebook":
     st.markdown("## Decision rulebook")
 
     rules = [
+
         (
             "R1",
             "Required fields",
             "Missing vendor, invoice number, date or total → HOLD"
         ),
+
         (
             "R2",
             "Arithmetic & extraction verification",
             "Mismatch or unstable reading → REVIEW"
         ),
+
         (
             "R3",
             "Vendor identity",
             "Approved vendor match ≥90; 75–89 REVIEW; "
             "lower/unapproved REJECT"
         ),
+
         (
             "R4",
             "Bank account",
             "Mismatch against vendor master → REVIEW"
         ),
+
         (
             "R5",
             "Duplicate invoice",
             "Same file or normalised invoice number → REJECT"
         ),
+
         (
             "R6",
             "Near duplicate",
-            "Same vendor and amount within 7 days, different number → REVIEW"
+            "Same vendor and amount within 7 days, "
+            "different number → REVIEW"
         ),
+
         (
             "R7",
             "PO reference",
-            "Wrong vendor/closed PO → REVIEW; unknown PO → HOLD"
+            "Wrong vendor/closed PO → REVIEW; "
+            "unknown PO → HOLD"
         ),
+
         (
             "R8",
             "PO inference",
             "No reference: exactly one fit → REVIEW with suggestion; "
             "otherwise HOLD"
         ),
+
         (
             "R9",
             "Currency",
             "Mismatch with PO → REVIEW"
         ),
+
         (
             "R10",
             "PO balance",
             "Over remaining balance + tolerance → REVIEW"
         )
+
     ]
 
     st.table(
         pd.DataFrame(
             rules,
-            columns=["Rule", "Control", "Failure behaviour"]
+            columns=[
+                "Rule",
+                "Control",
+                "Failure behaviour"
+            ]
         )
     )
 
